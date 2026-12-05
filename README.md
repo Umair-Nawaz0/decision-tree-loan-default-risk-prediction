@@ -20,7 +20,7 @@ Applies cost-sensitive class balancing (`class_weight="balanced"`) to penalize d
 *(Fast overview for users who want the essential takeaways without reading the full report)*
 
 - **What It Has Done**:
-  - Trained on 1,000 credit applicant profiles from the German Credit Dataset.
+  - Trained and evaluated on the 1,000 credit applicant profiles of the German Credit Dataset (stratified 800 / 200 train-test split).
   - Compared baseline unweighted trees against cost-weighted, hyperparameter-tuned trees.
   - Boosted defaulter recall by nearly **6x** (from 11.67% up to 68.33%), capturing the vast majority of high-risk applicants.
   - Visualized the resulting decision tree architecture to provide full credit-decision explainability for bank auditors.
@@ -35,8 +35,12 @@ Applies cost-sensitive class balancing (`class_weight="balanced"`) to penalize d
 | Metric | Baseline Unweighted Tree | Cost-Sensitive Tuned Tree | Business Impact |
 | :--- | :---: | :---: | :--- |
 | **Defaulter Recall** | **11.67%** | **68.33%** | **Intercepted ~6x more defaulting loans** |
-| **Overall Accuracy** | 71.50% | 66.50% | Controlled sacrifice of naive accuracy to protect capital |
+| **Defaulter Precision** | 46.67% | 43.62% | Share of flagged applicants who actually defaulted |
+| **Defaulter F1** | 0.187 | 0.532 | Balance of precision and recall on the minority class |
+| **Overall Accuracy** | 69.50% | 64.00% | Controlled sacrifice of naive accuracy to protect capital |
 | **Defaulters Caught** | 7 / 60 | **41 / 60** | **Saved 34 additional loans from default loss** |
+
+All figures are on the held-out test set (200 applicants, 60 defaulters) and come from the notebook outputs. The baseline is the unweighted `max_depth=4` tree; the tuned tree uses the `GridSearchCV` best parameters (`max_depth=6`, `min_samples_split=20`, `min_samples_leaf=5`, `class_weight="balanced"`). Its confusion matrix is `[[87, 53], [19, 41]]`.
 
 ```mermaid
 flowchart LR
@@ -54,11 +58,21 @@ flowchart LR
 git clone https://github.com/Umair-Nawaz0/decision-tree-loan-default-risk-prediction.git
 cd decision-tree-loan-default-risk-prediction
 
-# Install dependencies
-pip install pandas numpy scikit-learn jupyter
+# Install dependencies (rendering the tree also needs the Graphviz system package)
+pip install -r requirements.txt
+
+# Run the notebook
+jupyter notebook decision_tree_loan_default_risk_prediction.ipynb
 ```
 
-Both the executable notebook ([`decision_tree_loan_default_prediction.ipynb`](decision_tree_loan_default_prediction.ipynb)) and exported report ([`decision_tree_loan_default_prediction.pdf`](decision_tree_loan_default_prediction.pdf)) are available in the repository.
+### Dataset
+
+The notebook uses the [Statlog (German Credit Data)](https://archive.ics.uci.edu/dataset/144/statlog+german+credit+data) dataset from the UCI Machine Learning Repository (`german.data`: 1,000 applicants, 20 attributes, 700 good / 300 bad credit risks). Put `german.data` next to the notebook, or leave it out and the notebook downloads it from UCI automatically.
+
+### Files
+
+- [`decision_tree_loan_default_risk_prediction.ipynb`](decision_tree_loan_default_risk_prediction.ipynb): the full analysis notebook.
+- [`decision_tree_loan_default_risk_prediction.pdf`](decision_tree_loan_default_risk_prediction.pdf): the rendered decision tree of the tuned model.
 
 ---
 
