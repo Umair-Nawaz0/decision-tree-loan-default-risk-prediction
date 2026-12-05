@@ -1,0 +1,5 @@
+# Libraries imported by decision_tree_loan_default_risk_prediction.ipynb
+pandas>=1.5
+scikit-learn>=1.2  # OneHotEncoder(sparse_output=...) needs 1.2+
+graphviz>=0.20     # also needs the Graphviz system package (the `dot` binary)
+jupyter
