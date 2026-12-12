@@ -1,82 +1,116 @@
-# Loan Default Risk Prediction Using Cost-Sensitive Decision Trees
+# Loan Default Risk Prediction — Cost-Sensitive Decision Tree
 
-[![Python](https://img.shields.io/badge/Python-3.8%2B-blue.svg)](https://www.python.org/)
-[![scikit-learn](https://img.shields.io/badge/scikit--learn-1.0%2B-orange.svg)](https://scikit-learn.org/)
-[![Pandas](https://img.shields.io/badge/Pandas-Data%20Analysis-150458.svg)](https://pandas.pydata.org/)
-[![Jupyter](https://img.shields.io/badge/Jupyter-Notebook-F37626.svg)](https://jupyter.org/)
-[![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+A decision-tree classifier for credit-default risk on the UCI Statlog German
+Credit dataset, tuned to catch defaulters (recall) rather than to maximise
+raw accuracy — because approving a borrower who defaults usually costs far
+more than declining a good one.
 
----
+> **History note:** the original notebook/script in this repo were transcribed
+> exactly from the author's PDF and are preserved in git history. This
+> revision fixes methodology issues found on review (see *Methodology*); the
+> numbers below are from re-running the fixed code end to end.
 
-### The Problem It Solves
-Standard credit scoring algorithms optimize for naive accuracy, creating dangerous blind spots where default-prone borrowers are mistakenly approved. A single defaulted loan costs banks far more than the profit from several performing loans. Unweighted models caught only ~11.7% of defaulters, leaving lenders vulnerable to heavy financial loss.
+## Overview
 
-### How It Solves It
-Applies cost-sensitive class balancing (`class_weight="balanced"`) to penalize default misclassifications and uses 5-fold `GridSearchCV` optimized specifically for **Recall** (`refit="recall"`), elevating defaulter detection from **11.67% to 68.33%**.
+- 1,000 credit applicants, 20 attributes, 700 good / 300 bad credit risks.
+- Stratified 800 / 200 train–test split (`random_state=42`); the test set is
+  used once, for final reporting.
+- One-hot encoding inside a scikit-learn `Pipeline`, class-balanced
+  `DecisionTreeClassifier`, hyperparameters chosen by 5-fold cross-validation
+  on the training split only.
 
----
+## Dataset
 
-### Quick Summary: What It Has Done & What It Does
-*(Fast overview for users who want the essential takeaways without reading the full report)*
+[Statlog (German Credit Data)](https://archive.ics.uci.edu/dataset/144/statlog+german+credit+data)
+from the UCI Machine Learning Repository (`german.data`). No manual download
+is needed: if `german.data` is not next to the notebook, the code downloads
+it from UCI automatically. See [`data/README.md`](data/README.md). The raw
+file is git-ignored and not committed.
 
-- **What It Has Done**:
-  - Trained and evaluated on the 1,000 credit applicant profiles of the German Credit Dataset (stratified 800 / 200 train-test split).
-  - Compared baseline unweighted trees against cost-weighted, hyperparameter-tuned trees.
-  - Boosted defaulter recall by nearly **6x** (from 11.67% up to 68.33%), capturing the vast majority of high-risk applicants.
-  - Visualized the resulting decision tree architecture to provide full credit-decision explainability for bank auditors.
-- **What It Does**:
-  - Scores loan applications using applicant checking balance, loan duration, credit history, and employment indicators.
-  - Flags high-risk borrowers before loan disbursement, directly protecting commercial banking capital from bad debt.
-
----
-
-## Performance Comparison: Baseline vs. Cost-Sensitive Tuned Tree
-
-| Metric | Baseline Unweighted Tree | Cost-Sensitive Tuned Tree | Business Impact |
-| :--- | :---: | :---: | :--- |
-| **Defaulter Recall** | **11.67%** | **68.33%** | **Intercepted ~6x more defaulting loans** |
-| **Defaulter Precision** | 46.67% | 43.62% | Share of flagged applicants who actually defaulted |
-| **Defaulter F1** | 0.187 | 0.532 | Balance of precision and recall on the minority class |
-| **Overall Accuracy** | 69.50% | 64.00% | Controlled sacrifice of naive accuracy to protect capital |
-| **Defaulters Caught** | 7 / 60 | **41 / 60** | **Saved 34 additional loans from default loss** |
-
-All figures are on the held-out test set (200 applicants, 60 defaulters) and come from the notebook outputs. The baseline is the unweighted `max_depth=4` tree; the tuned tree uses the `GridSearchCV` best parameters (`max_depth=6`, `min_samples_split=20`, `min_samples_leaf=5`, `class_weight="balanced"`). Its confusion matrix is `[[87, 53], [19, 41]]`.
-
-```mermaid
-flowchart LR
-    Applicant["Loan Application Data<br/>(1,000 profiles)"] --> Cost["Inverse Frequency Weighting<br/>(class_weight='balanced')"]
-    Cost --> Grid["5-Fold GridSearchCV<br/>(Tuned for Max Recall)"]
-    Grid --> Result["Recall: 68.33%<br/>(~6x increase in bad loan interception)"]
-```
-
----
-
-## Quick Start
+## How to run
 
 ```bash
-# Clone the repository
 git clone https://github.com/Umair-Nawaz0/decision-tree-loan-default-risk-prediction.git
 cd decision-tree-loan-default-risk-prediction
-
-# Install dependencies (rendering the tree also needs the Graphviz system package)
 pip install -r requirements.txt
-
-# Run the notebook
 jupyter notebook decision_tree_loan_default_risk_prediction.ipynb
+# or, without Jupyter:
+python decision_tree_loan_default_risk_prediction.py
 ```
 
-### Dataset
+Rendering the tree as a PDF additionally needs the Graphviz system package
+(the `dot` binary). Without it the code prints a text form of the tree
+instead of failing. A full run takes well under a minute.
 
-The notebook uses the [Statlog (German Credit Data)](https://archive.ics.uci.edu/dataset/144/statlog+german+credit+data) dataset from the UCI Machine Learning Repository (`german.data`: 1,000 applicants, 20 attributes, 700 good / 300 bad credit risks). Put `german.data` next to the notebook, or leave it out and the notebook downloads it from UCI automatically.
+## Methodology (including leakage fixes)
 
-### Files
+The original version had three problems, now fixed:
 
-- [`decision_tree_loan_default_risk_prediction.ipynb`](decision_tree_loan_default_risk_prediction.ipynb): the full analysis notebook.
-- [`decision_tree_loan_default_risk_prediction.pdf`](decision_tree_loan_default_risk_prediction.pdf): the rendered decision tree of the tuned model.
+1. **Test-set depth sweeps.** Every tree depth was scored on the test set,
+   leaking it into model selection. Depths (unweighted and
+   `class_weight="balanced"`, 4–15) are now compared with 5-fold CV on the
+   training split only.
+2. **Encoding before CV.** The one-hot encoder was fit once on all training
+   rows before cross-validation. Encoding now lives in a `Pipeline`
+   (`ColumnTransformer` + `OneHotEncoder(handle_unknown="ignore")`), refit
+   inside every fold.
+3. **Hand-copied hyperparameters.** The final model is now
+   `GridSearchCV.best_estimator_` directly, so it always matches the search.
 
----
+Also fixed: column-name typos (`Chekcing_amount` → `Checking_account_status`,
+`Saving_acount` → `Savings_account`, `forigen_worker` → `Foreign_worker`,
+etc.), and evaluation now includes **PR-AUC** (average precision) and a
+predict-all-good baseline. The grid search keeps the original
+`refit="recall"` choice: it deliberately trades precision/accuracy for
+catching more defaulters. Whether that trade is worth it depends on the
+relative cost of a default vs. a declined good customer — it is a business
+decision, not something the metrics alone settle.
+
+Best parameters found by CV: `max_depth=6`, `min_samples_split=2`,
+`min_samples_leaf=10`, `class_weight="balanced"` (CV recall 0.746).
+
+## Results (held-out test set: 200 applicants, 60 defaulters)
+
+| Metric | Before (original) | After (leakage-fixed) |
+| :--- | :---: | :---: |
+| Accuracy | 0.640 | 0.615 |
+| Precision (defaulter) | 0.436 | 0.421 |
+| Recall (defaulter) | 0.683 | **0.750** |
+| F1 (defaulter) | 0.532 | 0.539 |
+| PR-AUC | not reported | **0.526** (prevalence baseline 0.300) |
+| Confusion matrix [[TN, FP], [FN, TP]] | [[87, 53], [19, 41]] | [[78, 62], [15, 45]] |
+
+Read honestly: the fixed pipeline catches 45 of 60 defaulters (vs. 41
+before), but flags 62 good applicants as risky — only about 42% of flagged
+applicants actually default. A predict-all-good baseline scores 0.700
+accuracy while catching nobody, which is why accuracy is not the headline
+metric here. The before/after difference also reflects CV choosing different
+hyperparameters once selection no longer touches the test set; with only 200
+test rows these numbers have wide uncertainty.
+
+## Limitations
+
+- Small, dated dataset (1,000 rows, 1990s German credit data); results do not
+  transfer directly to modern lending portfolios.
+- Single train/test split; CV is used for selection, but test metrics rest on
+  60 positive cases.
+- No probability calibration, fairness analysis, or cost model — the
+  recall-first tuning assumes a missed default is much costlier than a false
+  alarm, which should be quantified before any real use.
+- A single decision tree is interpretable but high-variance; ensembles would
+  likely score better at the cost of explainability.
+
+## Files
+
+- [`decision_tree_loan_default_risk_prediction.ipynb`](decision_tree_loan_default_risk_prediction.ipynb) — executed notebook.
+- [`decision_tree_loan_default_risk_prediction.py`](decision_tree_loan_default_risk_prediction.py) — same code as a script.
+- [`decision_tree_loan_default_risk_prediction.pdf`](decision_tree_loan_default_risk_prediction.pdf) — original rendered export (pre-fix).
+- [`data/README.md`](data/README.md) — dataset source and download details.
+
+## License
+
+[MIT](LICENSE) © Sardar Umair Nawaz Khan
 
 ## Author
 
-**Umair Nawaz**  
-- GitHub: [@Umair-Nawaz0](https://github.com/Umair-Nawaz0)
+**Sardar Umair Nawaz Khan** — GitHub: [@Umair-Nawaz0](https://github.com/Umair-Nawaz0)
